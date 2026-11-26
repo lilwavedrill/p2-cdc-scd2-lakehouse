@@ -1,0 +1,116 @@
+=== Docker ===
+NAME            IMAGE                               COMMAND                  SERVICE      CREATED      STATUS                    PORTS
+p2-catalog-db   postgres:17-alpine                  "docker-entrypoint.s…"   catalog-db   2 days ago   Up 48 seconds (healthy)   5432/tcp
+p2-connect      debezium/connect:3.0.0.Final        "/docker-entrypoint.…"   connect      2 days ago   Up 48 seconds             8778/tcp, 0.0.0.0:8083->8083/tcp, [::]:8083->8083/tcp, 9092/tcp
+p2-kafka        apache/kafka:3.8.0                  "/__cacert_entrypoin…"   kafka        2 days ago   Up 48 seconds             0.0.0.0:9092->9092/tcp, [::]:9092->9092/tcp
+p2-lakekeeper   quay.io/lakekeeper/catalog:latest   "/home/nonroot/lakek…"   lakekeeper   2 days ago   Up 44 seconds             0.0.0.0:8181->8181/tcp, [::]:8181->8181/tcp
+p2-minio        bitnamilegacy/minio:latest          "/opt/bitnami/script…"   minio        2 days ago   Up 48 seconds             0.0.0.0:9000-9001->9000-9001/tcp, [::]:9000-9001->9000-9001/tcp
+p2-pg-src       postgres:16-alpine                  "docker-entrypoint.s…"   pg-src       2 days ago   Up 48 seconds (healthy)   0.0.0.0:5434->5432/tcp, [::]:5434->5432/tcp
+p2-spark        apache/spark:3.5.3                  "/opt/entrypoint.sh …"   spark        2 days ago   Up 29 seconds             
+p2-trino        trinodb/trino:476                   "/usr/lib/trino/bin/…"   trino        2 days ago   Up 43 seconds (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+=== Источник PostgreSQL ===
+ wal_level 
+-----------
+ logical
+(1 row)
+
+ account_id | owner_name |  status   |       changed_at       
+------------+------------+-----------+------------------------
+       1001 | ООО Север  | закрыт    | 2026-04-01 00:00:00+00
+       1002 | ИП Соколов | активен   | 2026-03-01 00:00:00+00
+       1003 | ООО Восток | заморожен | 2026-01-01 00:00:00+00
+       1004 | ООО Юг     | активен   | 2026-03-15 00:00:00+00
+(4 rows)
+
+=== Debezium ===
+{"name":"accounts-connector","connector":{"state":"RUNNING","worker_id":"172.19.0.7:8083"},"tasks":[{"id":0,"state":"RUNNING","worker_id":"172.19.0.7:8083"}],"type":"source"}
+=== Вся история SCD2 ===
+Nov 24, 2026 8:41:23 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ account_id | owner_name |  status   |           valid_from           |            valid_to            | is_current 
+------------+------------+-----------+--------------------------------+--------------------------------+------------
+       1001 | ООО Север  | активен   | 2026-01-01 00:00:00.000000 UTC | 2026-04-01 00:00:00.000000 UTC | false      
+       1001 | ООО Север  | закрыт    | 2026-04-01 00:00:00.000000 UTC | NULL                           | true       
+       1002 | ИП Волков  | активен   | 2026-01-01 00:00:00.000000 UTC | 2026-03-01 00:00:00.000000 UTC | false      
+       1002 | ИП Соколов | активен   | 2026-03-01 00:00:00.000000 UTC | NULL                           | true       
+       1003 | ООО Восток | заморожен | 2026-01-01 00:00:00.000000 UTC | NULL                           | true       
+       1004 | ООО Юг     | активен   | 2026-03-15 00:00:00.000000 UTC | NULL                           | true       
+       1005 | ИП Быстрый | активен   | 2026-05-01 00:00:00.000000 UTC | 2026-05-02 00:00:00.000000 UTC | false      
+       1005 | ИП Быстрый | заморожен | 2026-05-02 00:00:00.000000 UTC | 2026-11-22 16:56:13.512000 UTC | false      
+(8 rows)
+=== Кто был владельцем и какой статус действовал 15 февраля ===
+Nov 24, 2026 8:41:25 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ account_id | owner_name |  status   
+------------+------------+-----------
+       1001 | ООО Север  | активен   
+       1002 | ИП Волков  | активен   
+       1003 | ООО Восток | заморожен 
+(3 rows)
+=== То же на 1 марта ===
+Nov 24, 2026 8:41:26 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ account_id | owner_name |  status   
+------------+------------+-----------
+       1001 | ООО Север  | активен   
+       1002 | ИП Соколов | активен   
+       1003 | ООО Восток | заморожен 
+(3 rows)
+=== Gold: текущее состояние ===
+Nov 24, 2026 8:41:27 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ account_id | owner_name |  status   |           valid_from           
+------------+------------+-----------+--------------------------------
+       1001 | ООО Север  | закрыт    | 2026-04-01 00:00:00.000000 UTC 
+       1002 | ИП Соколов | активен   | 2026-03-01 00:00:00.000000 UTC 
+       1003 | ООО Восток | заморожен | 2026-01-01 00:00:00.000000 UTC 
+       1004 | ООО Юг     | активен   | 2026-03-15 00:00:00.000000 UTC 
+(4 rows)
+=== CDC-события в Bronze ===
+Nov 24, 2026 8:41:28 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ account_id | op |           changed_at           | kafka_partition | kafka_offset 
+------------+----+--------------------------------+-----------------+--------------
+       1001 | r  | 2026-01-01 00:00:00.000000 UTC |               0 |            0 
+       1002 | r  | 2026-01-01 00:00:00.000000 UTC |               0 |            1 
+       1003 | r  | 2026-01-01 00:00:00.000000 UTC |               0 |            2 
+       1002 | u  | 2026-03-01 00:00:00.000000 UTC |               0 |            3 
+       1004 | c  | 2026-03-15 00:00:00.000000 UTC |               0 |            4 
+       1001 | u  | 2026-04-01 00:00:00.000000 UTC |               0 |            5 
+       1002 | u  | 2026-03-01 00:00:00.000000 UTC |               0 |            6 
+       1005 | c  | 2026-05-01 00:00:00.000000 UTC |               0 |            7 
+       1005 | u  | 2026-05-02 00:00:00.000000 UTC |               0 |            8 
+       1005 | d  | 2026-11-22 16:56:13.512000 UTC |               0 |            9 
+(10 rows)
+=== Quality gates ===
+Nov 24, 2026 8:41:29 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ bad_intervals | bad_raw_rows 
+---------------+--------------
+             0 |            0 
+(1 row)
+Nov 24, 2026 8:41:30 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+ account_id | current_versions 
+------------+------------------
+(0 rows)
+=== Снапшоты Iceberg ===
+Nov 24, 2026 8:41:30 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+        committed_at         |     snapshot_id     | operation 
+-----------------------------+---------------------+-----------
+ 2026-11-22 16:52:48.227 UTC | 6552817546044480107 | append    
+ 2026-11-22 16:52:52.174 UTC | 2362358901235479751 | append    
+ 2026-11-22 16:52:55.126 UTC | 6092244466616818571 | append    
+ 2026-11-22 16:53:14.852 UTC | 3774076028968616508 | overwrite 
+ 2026-11-22 16:53:20.401 UTC |  298198572265302747 | append    
+ 2026-11-22 16:54:08.718 UTC | 2037570864836755460 | append    
+ 2026-11-22 16:54:21.866 UTC |   90769862905759577 | overwrite 
+ 2026-11-22 16:54:27.586 UTC | 5505255589450518300 | append    
+ 2026-11-22 16:55:49.243 UTC | 7332481486038161030 | overwrite 
+ 2026-11-22 16:55:50.583 UTC | 4874820260598881929 | append    
+ 2026-11-22 16:56:00.057 UTC | 8978630573215262574 | append    
+ 2026-11-22 16:56:04.930 UTC | 5843449078184219122 | overwrite 
+ 2026-11-22 16:56:06.208 UTC | 6376976053160576389 | append    
+ 2026-11-22 16:56:18.245 UTC | 1846655366442841460 | overwrite 
+(14 rows)

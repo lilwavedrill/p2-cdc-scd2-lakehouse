@@ -1,0 +1,7 @@
+.DS_Store
+__pycache__/
+*.pyc
+spark/jars/*.jar
+spark/checkpoint/*
+!spark/checkpoint/.gitkeep
+results/*.tmp

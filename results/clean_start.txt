@@ -1,0 +1,13 @@
+NAME                    IMAGE                               COMMAND                  SERVICE              CREATED          STATUS                              PORTS
+p2-catalog-db           postgres:17-alpine                  "docker-entrypoint.s…"   catalog-db           17 seconds ago   Up 15 seconds (healthy)             5432/tcp
+p2-connect              debezium/connect:3.0.0.Final        "/docker-entrypoint.…"   connect              16 seconds ago   Up 15 seconds                       8778/tcp, 0.0.0.0:8083->8083/tcp, [::]:8083->8083/tcp, 9092/tcp
+p2-connect-init         curlimages/curl:8.10.1              "/bin/sh -c 'until c…"   connect-init         16 seconds ago   Exited (0) Less than a second ago   
+p2-kafka                apache/kafka:3.8.0                  "/__cacert_entrypoin…"   kafka                17 seconds ago   Up 15 seconds                       0.0.0.0:9092->9092/tcp, [::]:9092->9092/tcp
+p2-lakekeeper           quay.io/lakekeeper/catalog:latest   "/home/nonroot/lakek…"   lakekeeper           16 seconds ago   Up 10 seconds                       0.0.0.0:8181->8181/tcp, [::]:8181->8181/tcp
+p2-lakekeeper-init      curlimages/curl:8.10.1              "/bin/sh -c 'until c…"   lakekeeper-init      16 seconds ago   Exited (0) 10 seconds ago           
+p2-lakekeeper-migrate   quay.io/lakekeeper/catalog:latest   "/home/nonroot/lakek…"   lakekeeper-migrate   16 seconds ago   Exited (0) 11 seconds ago           
+p2-minio                bitnamilegacy/minio:latest          "/opt/bitnami/script…"   minio                17 seconds ago   Up 15 seconds                       0.0.0.0:9000-9001->9000-9001/tcp, [::]:9000-9001->9000-9001/tcp
+p2-minio-init           pgsty/mc:latest                     "/bin/sh -c 'until m…"   minio-init           16 seconds ago   Exited (0) 11 seconds ago           
+p2-pg-src               postgres:16-alpine                  "docker-entrypoint.s…"   pg-src               17 seconds ago   Up 15 seconds (healthy)             0.0.0.0:5434->5432/tcp, [::]:5434->5432/tcp
+p2-spark                apache/spark:3.5.3                  "/opt/entrypoint.sh …"   spark                16 seconds ago   Up Less than a second               
+p2-trino                trinodb/trino:476                   "/usr/lib/trino/bin/…"   trino                16 seconds ago   Up 10 seconds (health: starting)    0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp

@@ -1,0 +1,191 @@
+name: p2-cdc-scd
+
+services:
+  minio:
+    image: bitnamilegacy/minio:latest
+    container_name: p2-minio
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - p2_minio:/bitnami/minio/data
+
+  minio-init:
+    image: pgsty/mc:latest
+    container_name: p2-minio-init
+    depends_on:
+      - minio
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until mc alias set m http://minio:9000 minioadmin minioadmin; do sleep 3; done;
+        mc mb --ignore-existing m/scd
+
+  catalog-db:
+    image: postgres:17-alpine
+    container_name: p2-catalog-db
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - p2_catalog_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  lakekeeper-migrate:
+    image: quay.io/lakekeeper/catalog:latest
+    container_name: p2-lakekeeper-migrate
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+    environment:
+      LAKEKEEPER__PG_ENCRYPTION_KEY: This-is-NOT-Secure!
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://postgres:postgres@catalog-db:5432/postgres
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://postgres:postgres@catalog-db:5432/postgres
+    command: ["migrate"]
+
+  lakekeeper:
+    image: quay.io/lakekeeper/catalog:latest
+    container_name: p2-lakekeeper
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+    environment:
+      LAKEKEEPER__PG_ENCRYPTION_KEY: This-is-NOT-Secure!
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://postgres:postgres@catalog-db:5432/postgres
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://postgres:postgres@catalog-db:5432/postgres
+    ports:
+      - "8181:8181"
+    command: ["serve"]
+
+  lakekeeper-init:
+    image: curlimages/curl:8.10.1
+    container_name: p2-lakekeeper-init
+    depends_on:
+      lakekeeper:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./config/warehouse.json:/config/warehouse.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until curl -sf http://lakekeeper:8181/health >/dev/null; do sleep 3; done;
+        curl -sS -X POST http://lakekeeper:8181/management/v1/bootstrap
+        -H 'Content-Type: application/json'
+        -d '{"accept-terms-of-use":true}' || true;
+        curl -sS -X POST http://lakekeeper:8181/management/v1/warehouse
+        -H 'Content-Type: application/json'
+        --data-binary @/config/warehouse.json
+
+  trino:
+    image: trinodb/trino:476
+    container_name: p2-trino
+    depends_on:
+      lakekeeper-init:
+        condition: service_completed_successfully
+    mem_limit: 1600m
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./trino/scd.properties:/etc/trino/catalog/scd.properties:ro
+      - ./trino/jvm.config:/etc/trino/jvm.config:ro
+      - ./trino/config.properties:/etc/trino/config.properties:ro
+
+  pg-src:
+    image: postgres:16-alpine
+    container_name: p2-pg-src
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shop
+    ports:
+      - "5434:5432"
+    volumes:
+      - p2_source_pg:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-accounts.sql:ro
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shop"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.8.0
+    container_name: p2-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  connect:
+    image: debezium/connect:3.0.0.Final
+    container_name: p2-connect
+    depends_on:
+      - kafka
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      GROUP_ID: 1
+
+  connect-init:
+    image: curlimages/curl:8.10.1
+    container_name: p2-connect-init
+    depends_on:
+      connect:
+        condition: service_started
+      pg-src:
+        condition: service_healthy
+    volumes:
+      - ./config/accounts-connector.json:/config/accounts-connector.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until curl -sf http://connect:8083/connector-plugins >/dev/null; do sleep 5; done;
+        curl -sS -X POST http://connect:8083/connectors
+        -H 'Content-Type: application/json'
+        --data-binary @/config/accounts-connector.json
+
+  spark:
+    image: apache/spark:3.5.3
+    container_name: p2-spark
+    depends_on:
+      lakekeeper-init:
+        condition: service_completed_successfully
+      connect-init:
+        condition: service_completed_successfully
+    mem_limit: 1700m
+    volumes:
+      - ./spark/conf:/opt/spark/conf:ro
+      - ./spark/jars:/opt/spark/extra-jars:ro
+      - ./spark/scd2.py:/opt/spark/scd2.py:ro
+      - ./spark/checkpoint:/opt/spark/checkpoint
+    command: ["/opt/spark/bin/spark-submit", "--driver-memory", "1200m", "/opt/spark/scd2.py"]
+
+volumes:
+  p2_minio:
+  p2_catalog_pg:
+  p2_source_pg:

@@ -1,0 +1,26 @@
+OK   Bronze: ровно 10 событий
+OK   Silver: ровно 8 версий
+OK   Silver: 4 текущие строки
+OK   PostgreSQL: 4 строки
+OK   Gold совпадает с PostgreSQL построчно
+OK   15.02: владелец 1002 = ИП Волков
+OK   01.03: владелец 1002 = ИП Соколов
+OK   Повтор 1002: только 2 версии
+OK   Текущий статус 1001 = закрыт
+OK   INSERT+UPDATE 1005: 2 версии
+OK   DELETE 1005: нет текущей версии
+OK   DELETE 1005: вторая версия закрыта
+OK   Tombstone: нет NULL account_id
+OK   Quality: нет bad intervals
+OK   Quality: нет дублей current
+OK   Quality: event_id уникален
+OK   Quality: неизвестный статус не попал в источник
+OK   Time Travel по snapshot: 3 исходные строки
+OK   Time Travel по timestamp: 3 исходные строки
+OK   Gold views существуют
+OK   Connector и task RUNNING
+OK   Docker: 8 рабочих контейнеров
+OK   Spark после restart: поток запущен
+OK   Spark после restart: нет traceback
+OK   SLA последнего события <= 120 секунд
+ИТОГО: 25/25 OK

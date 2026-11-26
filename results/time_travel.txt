@@ -1,0 +1,13 @@
+snapshot=6092244466616818571
+--- До изменений по snapshot ---
+Nov 22, 2026 4:57:56 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+"1001","ООО Север","активен"
+"1002","ИП Волков","активен"
+"1003","ООО Восток","заморожен"
+--- До изменений по timestamp ---
+Nov 22, 2026 4:57:57 PM org.jline.utils.Log logr
+WARNING: Unable to create a system terminal, creating a dumb terminal (enable debug logging for more information)
+"1001","ООО Север","активен"
+"1002","ИП Волков","активен"
+"1003","ООО Восток","заморожен"
